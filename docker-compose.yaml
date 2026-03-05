@@ -1,0 +1,57 @@
+x-locust-common: &locust-common
+  image: locust-load-tests:latest
+  env_file:
+    - .env
+  environment:
+    PYTHONPATH: /app
+  volumes:
+    - ./reports:/app/reports
+    - ./load_tests/data:/app/load_tests/data
+  networks:
+    - locust-net
+
+services:
+
+  locust-master:
+    <<: *locust-common
+    container_name: locust-master
+    ports:
+      - "8089:8089"
+      - "5557:5557"
+    command: >
+      --master
+      --locustfile /app/locustfile.py
+
+  locust-worker-1:
+    <<: *locust-common
+    container_name: locust-worker-1
+    restart: on-failure
+    depends_on:
+      - locust-master
+    entrypoint: ["sh", "-c", "sleep 5 && locust --worker --master-host locust-master --locustfile /app/locustfile.py"]
+
+  locust-worker-2:
+    <<: *locust-common
+    container_name: locust-worker-2
+    restart: on-failure
+    depends_on:
+      - locust-master
+    entrypoint: ["sh", "-c", "sleep 5 && locust --worker --master-host locust-master --locustfile /app/locustfile.py"]
+
+  # Headless-режим — запускает тест без UI и завершается сам.
+  # Профиль нагрузки (users, spawn_rate, run_time) берётся из StagesShape в stages.py
+  # Запуск: docker compose --profile headless up locust-headless
+  locust-headless:
+    <<: *locust-common
+    container_name: locust-headless
+    profiles:
+      - headless
+    command: >
+      --headless
+      --locustfile /app/locustfile.py
+      --exit-code-on-error 1
+      --only-summary
+
+networks:
+  locust-net:
+    driver: bridge
